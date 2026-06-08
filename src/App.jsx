@@ -1,95 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Link, Navigate, Route, Routes, useParams } from 'react-router-dom'
+import ChapterSidebar from './components/ChapterSidebar.jsx'
 import FloatingActions from './FloatingActions.jsx'
+import ImageReader from './components/ImageReader.jsx'
+import MobileSectionNav from './components/MobileSectionNav.jsx'
+import { chapters, sections } from './data/chapters.js'
 import './App.css'
-
-const MIN_ZOOM = 50
-const MAX_ZOOM = 300
-const DEFAULT_ZOOM = 100
-
-const defaultSections = [
-  {
-    key: 'knowledge',
-    icon: '📘',
-    title: '知识点',
-    pages: 'page-01.png',
-    startPage: 1,
-    endPage: 1,
-  },
-  {
-    key: 'examples',
-    icon: '📝',
-    title: '书上例题',
-    pages: 'page-02.png ~ page-04.png',
-    startPage: 2,
-    endPage: 4,
-  },
-  {
-    key: 'exercises',
-    icon: '📚',
-    title: '课后题',
-    pages: 'page-05.png ~ page-09.png',
-    startPage: 5,
-    endPage: 9,
-  },
-]
-
-const chapters = [
-  {
-    id: 'chapter05',
-    number: '第5章',
-    koreanTitle: '무형자산',
-    chineseTitle: '无形资产',
-  },
-  {
-    id: 'chapter06',
-    number: '第6章',
-    koreanTitle: '투자부동산',
-    chineseTitle: '投资性房地产',
-  },
-  {
-    id: 'chapter09',
-    number: '第9章',
-    koreanTitle: '수익',
-    chineseTitle: '收益',
-  },
-  {
-    id: 'chapter10',
-    number: '第10章',
-    koreanTitle: '금융부채',
-    chineseTitle: '金融负债',
-  },
-  {
-    id: 'chapter11',
-    number: '第11章',
-    koreanTitle: '충당부채와 우발부채',
-    chineseTitle: '预计负债与或有负债',
-  },
-  {
-    id: 'chapter12',
-    number: '第12章',
-    koreanTitle: '지분상품과 자본',
-    chineseTitle: '权益工具与资本',
-  },
-]
-
-function clampZoom(value) {
-  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value))
-}
-
-function getPageImages(chapter, section) {
-  const images = []
-
-  for (let page = section.startPage; page <= section.endPage; page += 1) {
-    const pageNumber = String(page).padStart(2, '0')
-    images.push({
-      page,
-      src: `/materials/${chapter.id}/page-${pageNumber}.png`,
-    })
-  }
-
-  return images
-}
 
 function HomePage() {
   return (
@@ -104,7 +20,7 @@ function HomePage() {
             </p>
           </div>
           <div className="hero-panel" aria-label="复习进度概览">
-            <span>6</span>
+            <span>{chapters.length}</span>
             <strong>个复习章节</strong>
             <p>图片阅读 · Ctrl滚轮缩放 · 章节目录</p>
           </div>
@@ -137,79 +53,20 @@ function HomePage() {
 function ChapterPage() {
   const { chapterId } = useParams()
   const chapter = chapters.find((item) => item.id === chapterId)
-  const [activeKey, setActiveKey] = useState('knowledge')
-  const [zoom, setZoom] = useState(DEFAULT_ZOOM)
-  const [draggingViewer, setDraggingViewer] = useState(null)
-  const dragRef = useRef(null)
-  const imagePreviewRef = useRef(null)
+  const [activeKey, setActiveKey] = useState(sections[0].key)
   const sectionRefs = useRef({})
+  const resetImageZoomRef = useRef(() => {})
 
-  useEffect(() => {
-    const imagePreview = imagePreviewRef.current
+  const registerResetImageZoom = useCallback((resetZoom) => {
+    resetImageZoomRef.current = resetZoom
+  }, [])
 
-    if (!imagePreview) {
-      return undefined
-    }
-
-    function handleWheel(event) {
-      if (!event.ctrlKey) {
-        return
-      }
-
-      event.preventDefault()
-      setZoom((currentZoom) => clampZoom(currentZoom + (event.deltaY < 0 ? 10 : -10)))
-    }
-
-    imagePreview.addEventListener('wheel', handleWheel, { passive: false })
-
-    return () => {
-      imagePreview.removeEventListener('wheel', handleWheel)
-    }
-  }, [chapterId])
-
-  useEffect(() => {
-    const sectionElements = defaultSections
-      .map((section) => sectionRefs.current[section.key])
-      .filter(Boolean)
-
-    if (sectionElements.length === 0) {
-      return undefined
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visibleEntry = entries.find((entry) => entry.isIntersecting)
-
-        if (visibleEntry?.target.dataset.sectionKey) {
-          setActiveKey(visibleEntry.target.dataset.sectionKey)
-        }
-      },
-      {
-        rootMargin: '-30% 0px -55% 0px',
-        threshold: 0,
-      },
-    )
-
-    sectionElements.forEach((element) => observer.observe(element))
-
-    return () => {
-      observer.disconnect()
-    }
-  }, [chapterId])
+  const handleActiveSectionChange = useCallback((sectionKey) => {
+    setActiveKey(sectionKey)
+  }, [])
 
   if (!chapter) {
     return <Navigate to="/" replace />
-  }
-
-  const imageScale = zoom / 100
-  const imageMaxWidth = `${zoom * 11}px`
-
-  function changeZoom(step) {
-    setZoom((currentZoom) => clampZoom(currentZoom + step))
-  }
-
-  function resetZoom() {
-    setZoom(DEFAULT_ZOOM)
   }
 
   function scrollToSection(sectionKey) {
@@ -226,49 +83,8 @@ function ChapterPage() {
     })
   }
 
-  function handleViewerPointerDown(event, imageKey) {
-    const viewer = event.currentTarget
-    viewer.setPointerCapture(event.pointerId)
-    dragRef.current = {
-      imageKey,
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      scrollLeft: viewer.scrollLeft,
-      scrollTop: viewer.scrollTop,
-    }
-    setDraggingViewer(imageKey)
-  }
-
-  function handleViewerPointerMove(event) {
-    const drag = dragRef.current
-
-    if (!drag) {
-      return
-    }
-
-    const viewer = event.currentTarget
-    const deltaX = event.clientX - drag.startX
-    const deltaY = event.clientY - drag.startY
-
-    viewer.scrollLeft = drag.scrollLeft - deltaX
-    viewer.scrollTop = drag.scrollTop - deltaY
-
-    if (viewer.scrollHeight <= viewer.clientHeight) {
-      window.scrollBy(0, -deltaY)
-      drag.startY = event.clientY
-    }
-  }
-
-  function handleViewerPointerUp(event) {
-    const drag = dragRef.current
-
-    if (drag) {
-      event.currentTarget.releasePointerCapture(drag.pointerId)
-    }
-
-    dragRef.current = null
-    setDraggingViewer(null)
+  function resetImageZoom() {
+    resetImageZoomRef.current()
   }
 
   return (
@@ -285,115 +101,30 @@ function ChapterPage() {
         </section>
 
         <div className="chapter-layout">
-          <aside className="sticky-sidebar" aria-label="章节目录">
-            <nav className="sidebar-nav">
-              {defaultSections.map((section) => (
-                <button
-                  className={`sidebar-link ${section.key === activeKey ? 'active' : ''}`}
-                  key={section.key}
-                  type="button"
-                  onClick={() => scrollToSection(section.key)}
-                >
-                  <span aria-hidden="true">{section.icon}</span>
-                  {section.title}
-                </button>
-              ))}
-              <button className="sidebar-link" type="button" onClick={scrollToTop}>
-                <span aria-hidden="true">↑</span>
-                回到顶部
-              </button>
-            </nav>
-          </aside>
+          <ChapterSidebar
+            activeKey={activeKey}
+            sections={sections}
+            onScrollToSection={scrollToSection}
+            onScrollToTop={scrollToTop}
+          />
 
           <div className="chapter-content">
-            <nav className="mobile-section-nav" aria-label="章节内容导航">
-              {defaultSections.map((section) => (
-                <button
-                  className={`mobile-section-link ${section.key === activeKey ? 'active' : ''}`}
-                  key={section.key}
-                  type="button"
-                  onClick={() => scrollToSection(section.key)}
-                >
-                  {section.title}
-                </button>
-              ))}
-            </nav>
-
-            <section className="image-preview" ref={imagePreviewRef} aria-live="polite">
-              <div className="zoom-toolbar" aria-label="图片缩放控制">
-                <button
-                  className="zoom-button"
-                  disabled={zoom <= MIN_ZOOM}
-                  type="button"
-                  onClick={() => changeZoom(-10)}
-                >
-                  缩小
-                </button>
-                <span className="zoom-value">{zoom}%</span>
-                <button
-                  className="zoom-button"
-                  disabled={zoom >= MAX_ZOOM}
-                  type="button"
-                  onClick={() => changeZoom(10)}
-                >
-                  放大
-                </button>
-                <button className="zoom-button" type="button" onClick={resetZoom}>
-                  重置100%
-                </button>
-                <span className="zoom-hint">提示：按住 Ctrl + 鼠标滚轮可放大/缩小图片</span>
-              </div>
-
-              {defaultSections.map((section) => (
-                <section
-                  className="reader-section"
-                  data-section-key={section.key}
-                  key={section.key}
-                  ref={(element) => {
-                    sectionRefs.current[section.key] = element
-                  }}
-                >
-                  <div className="preview-toolbar">
-                    <div>
-                      <h2>
-                        <span aria-hidden="true">{section.icon}</span>
-                        {section.title}
-                      </h2>
-                      <p>{section.pages}</p>
-                    </div>
-                  </div>
-                  <div className="image-reader">
-                    {getPageImages(chapter, section).map((image) => (
-                      <div
-                        className={`image-viewer ${draggingViewer === image.src ? 'dragging' : ''}`}
-                        key={image.src}
-                        onPointerDown={(event) => handleViewerPointerDown(event, image.src)}
-                        onPointerMove={handleViewerPointerMove}
-                        onPointerUp={handleViewerPointerUp}
-                        onPointerCancel={handleViewerPointerUp}
-                        onPointerLeave={handleViewerPointerUp}
-                      >
-                        <img
-                          alt={`${chapter.number}${chapter.koreanTitle} ${chapter.chineseTitle} ${section.title} 第${image.page}页`}
-                          className="material-image"
-                          draggable="false"
-                          loading="lazy"
-                          src={image.src}
-                          style={{
-                            width: `calc(min(100%, 1100px) * ${imageScale})`,
-                            maxWidth: imageMaxWidth,
-                          }}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              ))}
-            </section>
+            <MobileSectionNav
+              activeKey={activeKey}
+              sections={sections}
+              onScrollToSection={scrollToSection}
+            />
+            <ImageReader
+              chapter={chapter}
+              sectionRefs={sectionRefs}
+              sections={sections}
+              onActiveSectionChange={handleActiveSectionChange}
+              onRegisterReset={registerResetImageZoom}
+            />
           </div>
         </div>
       </main>
-      <FloatingActions showImageReset onResetImageZoom={resetZoom} />
+      <FloatingActions showImageReset onResetImageZoom={resetImageZoom} />
     </>
   )
 }
